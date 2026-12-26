@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>الورشة | أوضة مذاكرة للرجالة</title>
 <meta name="claude:search" content="أوضة مذاكرة للشباب فيها تايمر تركيز وشخصية بيكسل ونقط وأيام متتالية. تختار المكان والمدة، وتشتري لشخصيتك قصات ولبس من المحل.">
@@ -71,11 +72,15 @@ nav{grid-template-columns:repeat(4,1fr)}nav button{padding:8px 2px}
 .busy .eye{translate:0 .7px}
 .flip{animation:flip 2.4s ease-in-out infinite;transform-origin:10px 17px}
 #mates.in{display:block;padding:0;background:#000;border-radius:14px}#mates #hall{display:block;width:100%;height:auto;animation:none;shape-rendering:crispEdges}#mates #hall svg{animation:none;width:16px;height:17px;margin:0}
+header{position:relative}#menu{position:absolute;top:100%;left:0;z-index:20;display:grid;gap:4px;min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 8px 24px #0005}
+nav{grid-template-columns:1fr 1fr!important}button,input{-webkit-appearance:none;appearance:none;-webkit-text-fill-color:currentColor}
+:root[data-theme=light]{color-scheme:only light}
 </style>
 </head>
 <body>
 <main>
-<header><h1>الورشة</h1><div class="row" style="margin:0"><button id="copy" title="انسخ الـ ID" hidden></button><button id="theme"></button></div></header>
+<header><h1>الورشة</h1><div class="row" style="margin:0"><button id="mbtn" aria-label="القايمة" aria-expanded="false">☰</button></div>
+<div id="menu" hidden><button id="m1">⚙️ الإعدادات</button><button id="m2">👥 الأصحاب</button><button id="theme"></button><button id="copy" title="انسخ الـ ID" hidden></button></div></header>
 <p>اقفل الموبايل، اختار مكانك، وخلّص اللي عليك.</p>
 <nav id="tabs"></nav>
 
@@ -112,7 +117,7 @@ nav{grid-template-columns:repeat(4,1fr)}nav button{padding:8px 2px}
 <section id="t3" hidden>
 <h2 id="rname">ذاكر مع ناس</h2>
 <p id="rmsg">خش روم عشوائي وذاكر جنب اللي فيه. اسمك وشخصيتك هيظهروا لهم.</p>
-<div class="row"><button id="rjoin">خش روم عشوائي</button><button id="rleave" hidden>اخرج من الروم</button></div>
+<div class="row"><button id="rparty">اعمل بارتي لصحابك</button><button id="rjoin">خش روم عشوائي</button><button id="rleave" hidden>اخرج من الروم</button></div>
 <div id="mates"></div>
 </section>
 </main>
@@ -221,7 +226,7 @@ let db,uid,all={},ready=false,sent='',writing=false,room='';
 const codeOf=id=>id.replace(/-/g,'').slice(0,8).toUpperCase();
 async function sync(){
 if(!ready||writing||!s.nick)return;
-const data={name:s.nick,adds:all[uid]?.adds||[],look:look(),hours:+(s.total/60).toFixed(1),streak:+$('streak').textContent,until:s.end,room,seen:room?Math.floor(Date.now()/3e4)*3e4:0,seat:room?seat:-1};
+const data={name:s.nick,adds:all[uid]?.adds||[],look:look(),hours:+(s.total/60).toFixed(1),streak:+$('streak').textContent,until:s.end,room,seen:room?Math.floor(Date.now()/3e4)*3e4:0,seat:room?seat:-1,place:s.place,joined:room?joined:0};
 const j=JSON.stringify(data);if(j==sent)return;
 writing=true;all[uid]=data;
 try{await db.doc('players/'+uid).set(data);sent=j}catch(e){$('net').textContent='ماقدرناش نحفظ. اتأكد إن صاحب الصفحة مديك صلاحية المشاركة.'}
@@ -229,20 +234,24 @@ writing=false;friends();
 if(JSON.stringify(all[uid].adds)!=JSON.stringify(data.adds))sync();
 }
 function setAdds(a){all[uid]={...all[uid],adds:a};sent='';friends();sync()}
-const seated=new Set();let seat=-1;
+const seated=new Set();let seat=-1,joined=0;
 const live=p=>p.room&&Date.now()-p.seen<9e4;
 function rooms(){
-$('rname').textContent=room?'روم '+room:'ذاكر مع ناس';
+$('rname').textContent=room?(room[0]=='p'?'بارتي '+room.slice(1,5):'روم '+room):'ذاكر مع ناس';
+$('rparty').hidden=room=='p'+(uid?codeOf(uid):'');
 $('rjoin').textContent=room?'غيّر الروم':'خش روم عشوائي';$('rleave').hidden=!room;
 $('mates').className=room?'in':'';
 if(!room){seat=-1;seated.clear();$('mates').replaceChildren();return}
 const list=Object.entries(all).filter(([id,p])=>id!=uid&&p.room===room&&live(p)).slice(0,19);
-const seats=Array(20).fill(null),people=list.map(([id,p])=>({id,p,want:p.seat}));
+const seats=Array(20).fill(null),people=list.filter(([,p])=>p.seat>=0).map(([id,p])=>({id,p,want:p.seat}));
 if(seat>=0)people.push({id:uid,me:true,want:seat});
-people.sort((a,b)=>a.id<b.id?-1:1).forEach(x=>{let i=Number.isInteger(x.want)&&x.want>=0&&x.want<20?x.want:0;while(seats[i])i=(i+1)%20;seats[i]=x;if(x.me)seat=i});
+people.sort((a,b)=>a.id<b.id?-1:1).forEach(x=>{let i=Number.isInteger(x.want)&&x.want>=0&&x.want<20?x.want:0;while(seats[i])i=(i+1)%20;seats[i]=x;if(x.me&&seat!==i){seat=i;queueMicrotask(sync)}});
+if(seat<0){seat=seats.findIndex(x=>!x);seats[seat]={id:uid,me:true};queueMicrotask(sync)}
+const host=[...list.map(([,p])=>p),{joined,place:s.place}].sort((a,b)=>a.joined-b.joined)[0],owner=list.find(([id])=>room=='p'+codeOf(id));
+const place=pick(owner?owner[1].place:room=='p'+codeOf(uid)?s.place:host.place,['ahwa','gym','garage','dungeon']);
 $('rmsg').textContent=(seat<0?'دوس على أي كرسي فاضي عشان تقعد. ':'دوس على اسم أي حد عشان تضيفه. ')+(list.length?`معاك ${list.length} في الروم.`:'إنت لوحدك دلوقتي.');
 const r=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
-const [sign,wall,trim,floor,plank]={ahwa:['قهوة الورشة','#c9855c','#6d8a5c','#a8704a','#94603e'],gym:['جيم الورشة','#4d6270','#e3b23c','#3a4046','#30353a'],garage:['جراج الأسطوات','#8f938e','#b8403a','#66675f','#585950'],dungeon:['قلعة المذاكرة','#4a4760','#8a6a3c','#34323f','#2b2934']}[s.place]||['الورشة','#c9855c','#6d8a5c','#a8704a','#94603e'];
+const [sign,wall,trim,floor,plank]={ahwa:['قهوة الورشة','#c9855c','#6d8a5c','#a8704a','#94603e'],gym:['جيم الورشة','#4d6270','#e3b23c','#3a4046','#30353a'],garage:['جراج الأسطوات','#8f938e','#b8403a','#66675f','#585950'],dungeon:['قلعة المذاكرة','#4a4760','#8a6a3c','#34323f','#2b2934']}[place]||['الورشة','#c9855c','#6d8a5c','#a8704a','#94603e'];
 let g=r(0,0,100,40,wall);
 for(let y=3;y<30;y+=4)for(let x=(y%8?0:4);x<100;x+=8)g+=r(x,y,7.6,.3,'#00000030')+r(x,y,.3,4,'#00000030');
 g+=r(0,30,100,10,trim)+r(0,40,100,92,floor);
@@ -279,7 +288,9 @@ const t=document.createElement('span');
 t.textContent=String(p.name)+(both?` · ${p.until>Date.now()?'بيذاكر دلوقتي':'مش بيذاكر'} · ${Number(p.hours)||0} ساعة · ${Number(p.streak)||0} يوم`:out?' · مستني يقبل':' · عايز يضيفك');
 const b=document.createElement('button');b.textContent=both?'امسح':out?'إلغاء':'اقبل';
 b.onclick=()=>setAdds(out?mine.filter(x=>x!=id):[...mine,id]);
-row.append(t,b);return row});
+row.append(t,b);
+if(both&&live(p)&&String(p.room)[0]=='p'&&p.room!==room){const j=document.createElement('button');j.textContent='خش البارتي';j.onclick=()=>{tab(3);enter(()=>all[id].room)};row.append(j)}
+return row});
 $('people').replaceChildren(...rows);
 if(!rows.length)$('people').textContent='مفيش صحاب لسه. ابعت الـ ID بتاعك لصاحبك.';
 }
@@ -312,7 +323,7 @@ ready=true;$('net').textContent='';$('join').hidden=false;
 $('copy').hidden=false;$('copy').textContent='ID: '+codeOf(uid);
 if(all[uid]&&!s.nick){s.nick=all[uid].name;$('nick').value=s.nick;save();render()}
 friends();sync()},fail);
-await refresh();setInterval(()=>{if(!document.hidden)refresh().catch(fail)},12000);
+await refresh();let tick=0;setInterval(()=>{if(!document.hidden&&(room||++tick%3==0))refresh().catch(fail)},4000);
 }catch(e){fail()}
 })();
 $('saveNick').onclick=()=>{s.nick=$('nick').value.trim();save();render()};
@@ -320,18 +331,21 @@ $('nick').value=s.nick;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(codeOf(uid));$('copy').textContent='اتنسخ'}catch(e){}};
 $('add').onclick=async()=>{
 const c=$('code').value.trim().toUpperCase(),mine=all[uid]?.adds||[];
-if(!s.nick){$('msg').textContent='اكتب اسمك الأول من «شخصيتي».';return}
+if(!s.nick){$('msg').textContent='اكتب اسمك الأول من القايمة ☰ ثم الإعدادات.';return}
 if(!ready)return;
 const found=await sb.from('players').select('id,data').eq('code',c).neq('id',uid).limit(1);
 const hit=found.data?.[0],id=hit?.id;if(hit)all[id]=clean(hit.data);
 if(!id){$('msg').textContent='مفيش حد بالـ ID ده. راجعه، واتأكد إنه كتب اسمه.';return}
 $('msg').textContent='الطلب اتبعت.';$('code').value='';if(!mine.includes(id))setAdds([...mine,id])};
-$('rjoin').onclick=()=>{
-if(!ready||!s.nick){$('rmsg').textContent=ready?'اكتب اسمك الأول من «شخصيتي».':'الرومات محتاجة تكون داخل بحسابك وعندك صلاحية.';return}
-const count={};Object.entries(all).forEach(([id,p])=>{if(id!=uid&&live(p))count[p.room]=(count[p.room]||0)+1});
+async function enter(pickRoom){
+if(!ready||!s.nick){$('rmsg').textContent=ready?'اكتب اسمك الأول من القايمة ☰ ثم الإعدادات.':'لسه بنوصّل، جرب تاني.';return}
+try{await refresh()}catch(e){}
+room=pickRoom();seat=-1;joined=Date.now();sent='';friends();sync()}
+$('rjoin').onclick=()=>enter(()=>{
+const count={};Object.entries(all).forEach(([id,p])=>{if(id!=uid&&live(p)&&p.room[0]!='p')count[p.room]=(count[p.room]||0)+1});
 const open=Object.keys(count).filter(k=>k!==room&&count[k]<20);
-room=open.length?open[Math.random()*open.length|0]:String(1+(Math.random()*999|0));
-seat=-1;sent='';friends();sync()};
+return open.length?open[Math.random()*open.length|0]:String(1+(Math.random()*999|0))});
+$('rparty').onclick=()=>enter(()=>'p'+codeOf(uid));
 $('rleave').onclick=()=>{room='';$('rmsg').textContent='خرجت من الروم.';sent='';friends();sync()};
 setInterval(()=>{if(room){sync();rooms()}},15000);
 const dark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme=='dark':matchMedia('(prefers-color-scheme:dark)').matches;
@@ -339,7 +353,9 @@ function theme(t){if(t)document.documentElement.dataset.theme=t;$('theme').textC
 let saved='';try{saved=localStorage.getItem('warsha-theme')}catch(e){}
 theme(saved);
 $('theme').onclick=()=>{const t=dark()?'light':'dark';theme(t);try{localStorage.setItem('warsha-theme',t)}catch(e){}};
-function tab(n){$('scene').classList.toggle('pin',n==1);chips('tabs',['المذاكرة','شخصيتي','الصحاب','الروم'].map((x,i)=>[x,i==n,()=>setTimeout(()=>tab(i))]));[0,1,2,3].forEach(i=>$('t'+i).hidden=i!=n);$('study1').hidden=n!=0}
+function menu(open){$('menu').hidden=!open;$('mbtn').setAttribute('aria-expanded',open)}
+$('mbtn').onclick=()=>menu($('menu').hidden);$('m1').onclick=()=>tab(1);$('m2').onclick=()=>tab(2);
+function tab(n){$('scene').classList.toggle('pin',n==1);chips('tabs',[[0,'المذاكرة'],[3,'الروم']].map(([i,x])=>[x,i==n,()=>setTimeout(()=>tab(i))]));menu(false);[0,1,2,3].forEach(i=>$('t'+i).hidden=i!=n);$('study1').hidden=n!=0}
 tab(0);
 render();
 </script>
